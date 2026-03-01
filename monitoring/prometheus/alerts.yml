@@ -1,0 +1,95 @@
+# ============================================================
+# AutoScaleML — Prometheus Alert Rules
+# ============================================================
+
+groups:
+  - name: autoscaleml.api
+    interval: 30s
+    rules:
+
+      # ── Error Rate ────────────────────────────────────────
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(autoscaleml_http_requests_total{status=~"5.."}[5m]))
+          /
+          sum(rate(autoscaleml_http_requests_total[5m])) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High error rate ({{ $value | humanizePercentage }})"
+          description: "More than 5% of requests returning 5xx errors for 2 minutes."
+
+      # ── High Latency ──────────────────────────────────────
+      - alert: HighP99Latency
+        expr: |
+          histogram_quantile(0.99,
+            sum(rate(autoscaleml_http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 0.5
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p99 latency above 500ms"
+          description: "p99 response time is {{ $value | humanizeDuration }}."
+
+      # ── Inference Latency ─────────────────────────────────
+      - alert: SlowInference
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(autoscaleml_inference_duration_seconds_bucket[5m])) by (le)
+          ) > 0.2
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Inference p95 above 200ms"
+          description: "ML inference p95 is {{ $value | humanizeDuration }}."
+
+      # ── High Active Requests ──────────────────────────────
+      - alert: HighConcurrency
+        expr: autoscaleml_http_active_requests > 500
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High active request count: {{ $value }}"
+
+      # ── No Traffic ────────────────────────────────────────
+      - alert: NoIncomingTraffic
+        expr: sum(rate(autoscaleml_http_requests_total[5m])) == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No traffic detected for 5 minutes"
+          description: "API may be unreachable or unhealthy."
+
+  - name: autoscaleml.cache
+    rules:
+
+      # ── Low Cache Hit Rate ────────────────────────────────
+      - alert: LowCacheHitRate
+        expr: |
+          rate(autoscaleml_cache_hits_total[5m])
+          /
+          (rate(autoscaleml_cache_hits_total[5m]) + rate(autoscaleml_cache_misses_total[5m]))
+          < 0.3
+        for: 10m
+        labels:
+          severity: info
+        annotations:
+          summary: "Low cache hit rate: {{ $value | humanizePercentage }}"
+
+  - name: autoscaleml.infra
+    rules:
+
+      # ── Redis Down ────────────────────────────────────────
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis is down"
+          description: "Cache and rate-limiter are offline."

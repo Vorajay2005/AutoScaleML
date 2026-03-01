@@ -1,0 +1,41 @@
+# ============================================================
+# AutoScaleML — Example tfvars
+# Copy to terraform.tfvars and fill in your values.
+# DO NOT commit terraform.tfvars — it contains sensitive info.
+# ============================================================
+
+aws_region  = "us-east-1"
+environment = "production"
+app_name    = "autoscaleml"
+
+# Required: your ECR image URI after first docker push
+ecr_image_uri = "123456789.dkr.ecr.us-east-1.amazonaws.com/autoscaleml:latest"
+
+# Optional: ACM cert ARN for HTTPS (leave empty for HTTP-only)
+certificate_arn = ""
+
+# Scaling
+min_capacity                = 2
+max_capacity                = 20
+scale_out_cpu_threshold     = 60
+scale_in_cpu_threshold      = 30
+scale_out_request_threshold = 1000
+
+# ECS task resources (1 vCPU, 2 GB per task)
+task_cpu     = 1024
+task_memory  = 2048
+
+# Redis
+redis_node_type       = "cache.t3.micro"
+redis_num_cache_nodes = 1
+
+# Alerts
+alarm_email = "ops@yourdomain.com"
+
+# Tags
+tags = {
+  Project   = "AutoScaleML"
+  ManagedBy = "Terraform"
+  Owner     = "ml-platform-team"
+  CostCenter = "ml-infra"
+}

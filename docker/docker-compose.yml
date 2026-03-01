@@ -1,0 +1,148 @@
+version: "3.9"
+
+# ============================================================
+# AutoScaleML — Local Development & Integration Stack
+# Run: docker-compose up --build --scale api=3
+# ============================================================
+
+x-api-common: &api-common
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+  environment:
+    ENVIRONMENT: development
+    ENABLE_DOCS: "true"
+    LOG_FORMAT: console
+    LOG_LEVEL: DEBUG
+    REDIS_HOST: redis
+    REDIS_PORT: "6379"
+    WORKERS: "2"
+    RATE_LIMIT_RPM: "10000"
+    MAX_BATCH_SIZE: "64"
+    CACHE_TTL_SECONDS: "300"
+  depends_on:
+    redis:
+      condition: service_healthy
+  restart: unless-stopped
+  networks:
+    - autoscaleml
+
+services:
+  # ── ML Inference API (scalable) ──────────────────────────
+  api:
+    <<: *api-common
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+
+  # ── Nginx Load Balancer ───────────────────────────────────
+  nginx:
+    image: nginx:1.25-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../nginx/conf.d:/etc/nginx/conf.d:ro
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - autoscaleml
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # ── Redis (cache + rate-limiter state) ───────────────────
+  redis:
+    image: redis:7.2-alpine
+    command: >
+      redis-server
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --save ""
+      --loglevel warning
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+    networks:
+      - autoscaleml
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── Prometheus ────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+      - "--web.enable-lifecycle"
+    ports:
+      - "9090:9090"
+    volumes:
+      - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    restart: unless-stopped
+    networks:
+      - autoscaleml
+
+  # ── Grafana ───────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.2.2
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_INSTALL_PLUGINS: grafana-clock-panel
+    volumes:
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    networks:
+      - autoscaleml
+
+  # ── Redis Exporter (metrics) ──────────────────────────────
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.56.0
+    environment:
+      REDIS_ADDR: redis://redis:6379
+    ports:
+      - "9121:9121"
+    depends_on:
+      - redis
+    restart: unless-stopped
+    networks:
+      - autoscaleml
+
+volumes:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  autoscaleml:
+    driver: bridge

@@ -1,0 +1,144 @@
+{
+  "title": "AutoScaleML — Production Dashboard",
+  "uid": "autoscaleml-prod",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "10s",
+  "time": { "from": "now-1h", "to": "now" },
+  "tags": ["autoscaleml", "ml", "inference"],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Request Rate (req/s)",
+      "type": "stat",
+      "gridPos": { "x": 0, "y": 0, "w": 4, "h": 4 },
+      "targets": [{
+        "expr": "sum(rate(autoscaleml_http_requests_total[1m]))",
+        "legendFormat": "req/s"
+      }],
+      "options": {
+        "colorMode": "background",
+        "thresholds": {
+          "steps": [
+            { "value": null, "color": "green" },
+            { "value": 4000, "color": "yellow" },
+            { "value": 4800, "color": "red" }
+          ]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Error Rate (%)",
+      "type": "stat",
+      "gridPos": { "x": 4, "y": 0, "w": 4, "h": 4 },
+      "targets": [{
+        "expr": "100 * sum(rate(autoscaleml_http_requests_total{status=~\"5..\"}[5m])) / sum(rate(autoscaleml_http_requests_total[5m]))",
+        "legendFormat": "5xx%"
+      }],
+      "options": {
+        "colorMode": "background",
+        "thresholds": {
+          "steps": [
+            { "value": null, "color": "green" },
+            { "value": 1, "color": "yellow" },
+            { "value": 5, "color": "red" }
+          ]
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Active Requests",
+      "type": "stat",
+      "gridPos": { "x": 8, "y": 0, "w": 4, "h": 4 },
+      "targets": [{
+        "expr": "autoscaleml_http_active_requests",
+        "legendFormat": "active"
+      }]
+    },
+    {
+      "id": 4,
+      "title": "Cache Hit Rate (%)",
+      "type": "stat",
+      "gridPos": { "x": 12, "y": 0, "w": 4, "h": 4 },
+      "targets": [{
+        "expr": "100 * rate(autoscaleml_cache_hits_total[5m]) / (rate(autoscaleml_cache_hits_total[5m]) + rate(autoscaleml_cache_misses_total[5m]))",
+        "legendFormat": "hit rate"
+      }]
+    },
+    {
+      "id": 5,
+      "title": "p50/p95/p99 Latency",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(autoscaleml_http_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(autoscaleml_http_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p95"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(autoscaleml_http_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p99"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": { "lineWidth": 2 }
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "HTTP Requests by Status",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "sum(rate(autoscaleml_http_requests_total{status=~\"2..\"}[1m]))",
+          "legendFormat": "2xx"
+        },
+        {
+          "expr": "sum(rate(autoscaleml_http_requests_total{status=~\"4..\"}[1m]))",
+          "legendFormat": "4xx"
+        },
+        {
+          "expr": "sum(rate(autoscaleml_http_requests_total{status=~\"5..\"}[1m]))",
+          "legendFormat": "5xx"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Inference Latency Distribution",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 12, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(autoscaleml_inference_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "inference p50"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(autoscaleml_inference_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "inference p99"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 8,
+      "title": "Batch Size Distribution",
+      "type": "histogram",
+      "gridPos": { "x": 12, "y": 12, "w": 12, "h": 8 },
+      "targets": [{
+        "expr": "sum(rate(autoscaleml_inference_batch_size_bucket[5m])) by (le)",
+        "legendFormat": "batch_size"
+      }]
+    }
+  ]
+}

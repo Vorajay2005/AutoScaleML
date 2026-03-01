@@ -1,0 +1,51 @@
+# ============================================================
+# AutoScaleML — Prometheus Configuration
+# Scrapes: FastAPI app, Redis, node-exporter
+# ============================================================
+
+global:
+  scrape_interval:     15s
+  evaluation_interval: 15s
+  scrape_timeout:      10s
+  external_labels:
+    cluster: autoscaleml
+    environment: production
+
+# Load alerting rules
+rule_files:
+  - "alerts.yml"
+
+# Alertmanager (configure in production)
+# alerting:
+#   alertmanagers:
+#     - static_configs:
+#         - targets: ['alertmanager:9093']
+
+scrape_configs:
+  # ── AutoScaleML FastAPI (multi-instance via DNS) ─────────
+  - job_name: autoscaleml_api
+    metrics_path: /metrics
+    scrape_interval: 10s
+    static_configs:
+      - targets:
+          - api:8000
+        labels:
+          service: autoscaleml-api
+    # In ECS production, use EC2/ECS service discovery:
+    # ec2_sd_configs:
+    #   - region: us-east-1
+    #     port: 8000
+
+  # ── Redis Exporter ────────────────────────────────────────
+  - job_name: redis
+    static_configs:
+      - targets:
+          - redis-exporter:9121
+        labels:
+          service: redis-cache
+
+  # ── Prometheus self-monitoring ────────────────────────────
+  - job_name: prometheus
+    static_configs:
+      - targets:
+          - localhost:9090
